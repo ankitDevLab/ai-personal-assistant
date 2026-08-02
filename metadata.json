@@ -1,6 +1,6 @@
 {
   "name": "AI Personal Assistant",
   "description": "An intelligent AI assistant featuring voice/chat interactions, Gmail integration, task management, email summarization, and draft creation.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

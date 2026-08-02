@@ -7,6 +7,24 @@ export interface ChatMessage {
   isThinking?: boolean;
 }
 
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+  location?: string;
+  attendees?: string[];
+  description?: string;
+  sourceEmailId?: string;
+  sourceEmailSubject?: string;
+  status: 'scheduled' | 'confirmed' | 'cancelled';
+  createdAt: string;
+  syncedToGoogleCalendar?: boolean;
+  phoneNumber?: string;
+  callReminderSet?: boolean;
+  callReminderTime?: string;
+}
+
 export type EmailRiskLevel = 'high' | 'medium' | 'low' | 'uncategorized';
 
 export interface EmailMessage {
@@ -24,6 +42,20 @@ export interface EmailMessage {
   requiresApproval?: boolean;
   isToday?: boolean;
   period?: 'today' | 'yesterday' | 'past';
+  draft?: string;
+  draftYes?: string;
+  draftNo?: string;
+  isStarred?: boolean;
+  isInternshipOffer?: boolean;
+  isFake?: boolean;
+  draftStatus?: 'ready' | 'sent' | 'pending';
+  isMeetingRequest?: boolean;
+  meetingDetails?: {
+    title: string;
+    date: string;
+    time: string;
+    attendees?: string[];
+  };
 }
 
 export interface TaskItem {
@@ -47,4 +79,6 @@ export interface UserProfile {
   displayName: string | null;
   email: string | null;
   photoURL: string | null;
+  phoneNumber?: string;
+  autoConfirmMeetings?: boolean;
 }
