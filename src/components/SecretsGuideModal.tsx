@@ -60,7 +60,7 @@ export const SecretsGuideModal: React.FC<SecretsGuideModalProps> = ({ isOpen, on
               <span>Server-Side Gemini AI Engine</span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Gemini API calls use <code className="text-purple-300">gemini-3.6-flash</code> via Express server-side proxies, protecting <code className="text-slate-200">GEMINI_API_KEY</code> from browser exposure.
+              Gemini API calls use <code className="text-purple-300">gemini-2.0-flash</code> via Express server-side proxies, protecting <code className="text-slate-200">GEMINI_API_KEY</code> from browser exposure.
             </p>
           </div>
         </div>

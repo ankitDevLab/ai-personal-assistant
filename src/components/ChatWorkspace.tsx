@@ -17,13 +17,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     {
       id: '1',
       role: 'assistant',
-      text: "Hello! I am **Shadow AI**, your personal AI assistant. I can help you organize tasks, analyze your Gmail inbox, schedule meetings, summarize emails, draft replies, and manage your Google Calendar automatically.",
+      text: "Hello! I am **Shadow AI**, your AI assistant. I can answer any questions, help you schedule meetings, summarize emails, draft replies, and manage your tasks or calendar.",
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       suggestions: [
-        "Schedule a meeting from my emails",
-        "What are my latest emails?",
-        "Summarize unread messages",
-        "Show my scheduled meetings",
+        "Schedule my meeting",
+        "Show my latest mail",
       ],
     },
   ]);
@@ -165,6 +163,42 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const renderFormattedText = (text: string) => {
+    const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\bAI\b)/gi);
+    return (
+      <>
+        {parts.map((part, i) => {
+          if (!part) return null;
+          const upper = part.toUpperCase();
+          if (
+            (part.startsWith('**') && part.endsWith('**') && part.length > 4) ||
+            (part.startsWith('*') && part.endsWith('*') && part.length > 2)
+          ) {
+            const inner = part.replace(/^\*+|\*+$/g, '');
+            return (
+              <mark
+                key={i}
+                className="bg-yellow-300 dark:bg-yellow-400 text-slate-950 font-bold px-1.5 py-0.5 rounded mx-0.5 inline-block"
+              >
+                {inner}
+              </mark>
+            );
+          } else if (upper === 'AI') {
+            return (
+              <mark
+                key={i}
+                className="bg-yellow-300 dark:bg-yellow-400 text-slate-950 font-bold px-1.5 py-0.5 rounded mx-0.5 inline-block"
+              >
+                {part}
+              </mark>
+            );
+          }
+          return part;
+        })}
+      </>
+    );
+  };
+
   return (
     <div className="flex flex-col h-[calc(100vh-5rem)] max-w-5xl mx-auto w-full p-2 sm:p-4 gap-3">
       {/* Top Quick Tools Bar */}
@@ -246,7 +280,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     : 'bg-slate-800/90 border border-slate-700/60 text-slate-100 rounded-tl-none shadow-lg'
                 }`}
               >
-                <div className="whitespace-pre-wrap font-sans">{msg.text}</div>
+                <div className="whitespace-pre-wrap font-sans">{renderFormattedText(msg.text)}</div>
 
                 <div className="mt-2 flex items-center justify-between text-[10px] opacity-70 border-t border-white/10 pt-1.5">
                   <span>{msg.timestamp}</span>

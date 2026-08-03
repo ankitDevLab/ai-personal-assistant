@@ -1,8 +1,37 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Mail, RefreshCw, Sparkles, Send, Inbox, AlertTriangle, Search, CheckCircle2, FileText, ChevronRight, CornerUpLeft, ShieldAlert, UserPlus, Users, Plus, X, PenSquare, ShieldCheck, Clock, ExternalLink, Play, Check, CheckCheck, MessageSquare, ArrowRight, Layers, Mic, MicOff, Star, ThumbsUp, ThumbsDown, Volume2, VolumeX, Calendar, Phone, PhoneCall } from 'lucide-react';
+import { Mail, RefreshCw, Sparkles, Send, Inbox, AlertTriangle, Search, CheckCircle2, FileText, ChevronRight, CornerUpLeft, ShieldAlert, UserPlus, Users, Plus, X, PenSquare, ShieldCheck, Clock, ExternalLink, Play, Check, CheckCheck, MessageSquare, ArrowRight, Layers, Mic, MicOff, Star, ThumbsUp, ThumbsDown, Volume2, VolumeX, Calendar, Phone, PhoneCall, Briefcase, User } from 'lucide-react';
 import { EmailMessage, ManagedUser, EmailRiskLevel } from '../types';
 import { SAMPLE_EMAILS } from '../data/sampleEmails';
 import { extractMeetingFromEmail, syncEventToGoogleCalendarAPI, getStoredCalendarEvents, saveCalendarEvents } from '../lib/meetingScheduler';
+
+export function getEmailCategory(email: EmailMessage): 'work' | 'personal' {
+  if (email.category) return email.category;
+  const lowerFrom = (email.from || '').toLowerCase();
+  const lowerSubject = (email.subject || '').toLowerCase();
+  const lowerSnippet = (email.snippet || '').toLowerCase();
+
+  if (
+    lowerFrom.includes('techcorp.io') ||
+    lowerFrom.includes('company.com') ||
+    lowerFrom.includes('hr') ||
+    lowerFrom.includes('careers') ||
+    lowerFrom.includes('boss') ||
+    lowerFrom.includes('director') ||
+    lowerFrom.includes('aws') ||
+    lowerSubject.includes('meeting') ||
+    lowerSubject.includes('internship') ||
+    lowerSubject.includes('okr') ||
+    lowerSubject.includes('architecture') ||
+    lowerSubject.includes('pitch') ||
+    lowerSubject.includes('invoice') ||
+    lowerSnippet.includes('office') ||
+    lowerSnippet.includes('work') ||
+    lowerSnippet.includes('team')
+  ) {
+    return 'work';
+  }
+  return 'personal';
+}
 
 interface GmailPanelProps {
   emails: EmailMessage[];
@@ -56,41 +85,57 @@ export function extractSearchKeywords(input: string): string {
 export function isOrganizationSender(from: string): boolean {
   if (!from) return false;
   const lower = from.toLowerCase();
-  // Personal email providers
-  if (lower.includes('@gmail.com') || lower.includes('@yahoo.com') || lower.includes('@hotmail.com') || lower.includes('@outlook.com')) {
-    if (lower.includes('corp') || lower.includes('organization') || lower.includes('official') || lower.includes('team') || lower.includes('support')) {
-      return true;
-    }
+  // Valid team and corporate organization domains
+  if (
+    lower.includes('techcorp.io') ||
+    lower.includes('company.com') ||
+    lower.includes('design-pro.com') ||
+    lower.includes('startup.io') ||
+    lower.includes('google.com')
+  ) {
     return false;
   }
-  return true;
+  // Standard consumer email providers
+  if (lower.includes('@gmail.com') || lower.includes('@yahoo.com') || lower.includes('@hotmail.com') || lower.includes('@outlook.com')) {
+    return false;
+  }
+  // Only mark explicitly suspicious or fraud emails as unauthorized
+  if (lower.includes('fraud') || lower.includes('claim') || lower.includes('phish')) {
+    return true;
+  }
+  return false;
 }
 
 export function renderHighlightedText(text: string | undefined | null) {
   if (!text) return null;
-  // Split by *...* or standalone AI / *AI*
-  const parts = text.split(/(\*[^*]+\*|\bAI\b)/g);
+  // Highlight AI and starred terms with a clean yellow background, removing all star characters
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\bAI\b)/gi);
 
   return (
     <>
       {parts.map((part, i) => {
-        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-          const inner = part.slice(1, -1);
+        if (!part) return null;
+        const upper = part.toUpperCase();
+        if (
+          (part.startsWith('**') && part.endsWith('**') && part.length > 4) ||
+          (part.startsWith('*') && part.endsWith('*') && part.length > 2)
+        ) {
+          const inner = part.replace(/^\*+|\*+$/g, '');
           return (
             <mark
               key={i}
-              className="bg-yellow-300 dark:bg-yellow-400 text-slate-950 font-extrabold px-1.5 py-0.5 rounded shadow-sm border border-yellow-500/80 inline-flex items-center gap-0.5 mx-0.5"
+              className="bg-yellow-300 dark:bg-yellow-400 text-slate-950 font-bold px-1.5 py-0.5 rounded mx-0.5 inline-block"
             >
-              ★ {inner} ★
+              {inner}
             </mark>
           );
-        } else if (part === 'AI') {
+        } else if (upper === 'AI') {
           return (
             <mark
               key={i}
-              className="bg-yellow-300 dark:bg-yellow-400 text-slate-950 font-extrabold px-1.5 py-0.5 rounded shadow-sm border border-yellow-500/80 inline-flex items-center gap-0.5 mx-0.5"
+              className="bg-yellow-300 dark:bg-yellow-400 text-slate-950 font-bold px-1.5 py-0.5 rounded mx-0.5 inline-block"
             >
-              ★ AI ★
+              {part}
             </mark>
           );
         }
@@ -108,7 +153,7 @@ export const GmailPanel: React.FC<GmailPanelProps> = ({
   onLogin,
   getAccessToken,
   theme = 'light',
-  lang = 'hi',
+  lang = 'en',
 }) => {
   const isDark = theme === 'dark';
 
@@ -136,7 +181,7 @@ export const GmailPanel: React.FC<GmailPanelProps> = ({
   const [selectedEmail, setSelectedEmail] = useState<EmailMessage | null>(null);
   const [showFullEmailModal, setShowFullEmailModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState<'all' | 'today' | 'high' | 'medium' | 'low' | 'automated'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'unread' | 'work' | 'personal' | 'today' | 'high' | 'medium' | 'low' | 'automated'>('all');
 
   // Auto-select top email on load if none selected
   useEffect(() => {
@@ -771,7 +816,13 @@ Output only the email body text.`;
         e.snippet.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    if (activeFilter === 'today') {
+    if (activeFilter === 'unread') {
+      list = list.filter((e) => e.unread);
+    } else if (activeFilter === 'work') {
+      list = list.filter((e) => getEmailCategory(e) === 'work');
+    } else if (activeFilter === 'personal') {
+      list = list.filter((e) => getEmailCategory(e) === 'personal');
+    } else if (activeFilter === 'today') {
       const todayList = list.filter((e) => e.isToday || e.period === 'today');
       if (todayList.length >= 10) {
         list = todayList;
@@ -807,8 +858,12 @@ Output only the email body text.`;
     });
   }, [allAvailableEmails, searchQuery, activeFilter]);
 
-  const riskCounts = React.useMemo(() => {
+  const categoryCounts = React.useMemo(() => {
     return {
+      all: allAvailableEmails.length,
+      unread: allAvailableEmails.filter((e) => e.unread).length,
+      work: allAvailableEmails.filter((e) => getEmailCategory(e) === 'work').length,
+      personal: allAvailableEmails.filter((e) => getEmailCategory(e) === 'personal').length,
       high: allAvailableEmails.filter((e) => e.riskLevel === 'high' && !e.isAutomated).length,
       medium: allAvailableEmails.filter((e) => e.riskLevel === 'medium' && !e.isAutomated).length,
       low: allAvailableEmails.filter((e) => e.riskLevel === 'low' && !e.isAutomated).length,
@@ -1509,21 +1564,63 @@ Output only the email body text.`;
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
           }`}
         >
-          {lang === 'hi' ? `सभी इनबॉक्स (${allAvailableEmails.length})` : `All Inbox (${allAvailableEmails.length})`}
+          {lang === 'hi' ? `सभी इनबॉक्स (${categoryCounts.all})` : `All Inbox (${categoryCounts.all})`}
+        </button>
+
+        <button
+          onClick={() => setActiveFilter('unread')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-1.5 ${
+            activeFilter === 'unread'
+              ? 'bg-purple-600 text-white border-purple-500 shadow-md'
+              : isDark
+              ? 'bg-slate-900 text-purple-300 border-slate-800 hover:text-purple-200'
+              : 'bg-white text-purple-700 border-purple-200 hover:bg-purple-50'
+          }`}
+        >
+          <Mail className="w-3.5 h-3.5 text-purple-500 dark:text-purple-400" />
+          <span>{lang === 'hi' ? `अनपढ़े (${categoryCounts.unread})` : `Unread (${categoryCounts.unread})`}</span>
+        </button>
+
+        <button
+          onClick={() => setActiveFilter('work')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-1.5 ${
+            activeFilter === 'work'
+              ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
+              : isDark
+              ? 'bg-slate-900 text-indigo-300 border-slate-800 hover:text-indigo-200'
+              : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+          }`}
+        >
+          <Briefcase className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+          <span>{lang === 'hi' ? `कार्य / वर्क (${categoryCounts.work})` : `Work (${categoryCounts.work})`}</span>
+        </button>
+
+        <button
+          onClick={() => setActiveFilter('personal')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-1.5 ${
+            activeFilter === 'personal'
+              ? 'bg-teal-600 text-white border-teal-500 shadow-md'
+              : isDark
+              ? 'bg-slate-900 text-teal-300 border-slate-800 hover:text-teal-200'
+              : 'bg-white text-teal-700 border-teal-200 hover:bg-teal-50'
+          }`}
+        >
+          <User className="w-3.5 h-3.5 text-teal-500 dark:text-teal-400" />
+          <span>{lang === 'hi' ? `व्यक्तिगत (${categoryCounts.personal})` : `Personal (${categoryCounts.personal})`}</span>
         </button>
 
         <button
           onClick={() => setActiveFilter('today')}
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border flex items-center gap-1.5 ${
             activeFilter === 'today'
-              ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
+              ? 'bg-blue-600 text-white border-blue-500 shadow-md'
               : isDark
               ? 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
           }`}
         >
           <Clock className="w-3.5 h-3.5" />
-          <span>{lang === 'hi' ? `आज के ईमेल (${riskCounts.today})` : `Today's Stream (${riskCounts.today})`}</span>
+          <span>{lang === 'hi' ? `आज के ईमेल (${categoryCounts.today})` : `Today's Stream (${categoryCounts.today})`}</span>
         </button>
 
         <button
@@ -1537,7 +1634,7 @@ Output only the email body text.`;
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-          <span>{lang === 'hi' ? `हाई रिस्क (${riskCounts.high})` : `High Risk (${riskCounts.high})`}</span>
+          <span>{lang === 'hi' ? `हाई रिस्क (${categoryCounts.high})` : `High Risk (${categoryCounts.high})`}</span>
         </button>
 
         <button
@@ -1551,7 +1648,7 @@ Output only the email body text.`;
           }`}
         >
           <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-          <span>{lang === 'hi' ? `मीडियम रिस्क (${riskCounts.medium})` : `Medium Risk (${riskCounts.medium})`}</span>
+          <span>{lang === 'hi' ? `मीडियम रिस्क (${categoryCounts.medium})` : `Medium Risk (${categoryCounts.medium})`}</span>
         </button>
 
         <button
@@ -1565,7 +1662,7 @@ Output only the email body text.`;
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-          <span>{lang === 'hi' ? `लो रिस्क - उत्तर तैयार (${riskCounts.low})` : `Low Risk (${riskCounts.low})`}</span>
+          <span>{lang === 'hi' ? `लो रिस्क - उत्तर तैयार (${categoryCounts.low})` : `Low Risk (${categoryCounts.low})`}</span>
         </button>
 
         <button
@@ -1578,7 +1675,7 @@ Output only the email body text.`;
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
           }`}
         >
-          {lang === 'hi' ? `ऑटोमेटेड/अन्य (${riskCounts.automated})` : `Automated (${riskCounts.automated})`}
+          {lang === 'hi' ? `ऑटोमेटेड/अन्य (${categoryCounts.automated})` : `Automated (${categoryCounts.automated})`}
         </button>
       </div>
 
@@ -1605,29 +1702,58 @@ Output only the email body text.`;
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {managedUsers.map((u) => (
-            <div
-              key={u.id}
-              className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
-                isDark
-                  ? 'bg-slate-800/60 border-slate-700/60 hover:border-slate-600'
-                  : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold truncate">{u.name}</div>
-                <div className={`text-[11px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{u.email}</div>
-                <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">{u.role || 'Member'}</div>
-              </div>
-              <button
-                onClick={() => handleOpenComposeForUser(u)}
-                className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold rounded-lg transition-all shadow-sm shrink-0"
+          {managedUsers.map((u) => {
+            const isSelectedUser = selectedEmail?.from.toLowerCase().includes(u.email.toLowerCase()) || 
+              selectedEmail?.from.toLowerCase().includes(u.name.toLowerCase().split(' ')[0]);
+
+            return (
+              <div
+                key={u.id}
+                onClick={() => {
+                  // Find email matching this organization user
+                  const match = allAvailableEmails.find(
+                    (e) => e.from.toLowerCase().includes(u.email.toLowerCase()) ||
+                           e.from.toLowerCase().includes(u.name.toLowerCase().split(' ')[0]) ||
+                           (u.email.includes('techcorp') && e.from.toLowerCase().includes('alex'))
+                  );
+                  if (match) {
+                    handleSelectAndOpenEmail(match);
+                  } else {
+                    setSearchQuery(u.name);
+                  }
+                }}
+                className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                  isSelectedUser
+                    ? 'bg-blue-600/15 border-blue-500 shadow-md ring-1 ring-blue-500/40'
+                    : isDark
+                    ? 'bg-slate-800/60 border-slate-700/60 hover:border-blue-500/50 hover:bg-slate-800'
+                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                }`}
+                title="Click to view organization emails"
               >
-                <Send className="w-3 h-3" />
-                <span>{lang === 'hi' ? 'ईमेल भेजें' : 'Send Email'}</span>
-              </button>
-            </div>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                    <span>{u.name}</span>
+                    {isSelectedUser && (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500 text-white">Open</span>
+                    )}
+                  </div>
+                  <div className={`text-[11px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{u.email}</div>
+                  <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">{u.role || 'Member'}</div>
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenComposeForUser(u);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold rounded-lg transition-all shadow-sm shrink-0"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>{lang === 'hi' ? 'ईमेल भेजें' : 'Send Email'}</span>
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -1669,8 +1795,22 @@ Output only the email body text.`;
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`font-semibold text-xs truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{email.from}</span>
-                    <span className={`text-[10px] shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{email.date}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {email.unread && (
+                        <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" title="Unread" />
+                      )}
+                      <span className={`font-semibold text-xs truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{email.from}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                        getEmailCategory(email) === 'work'
+                          ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20'
+                          : 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20'
+                      }`}>
+                        {getEmailCategory(email) === 'work' ? 'Work' : 'Personal'}
+                      </span>
+                      <span className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{email.date}</span>
+                    </div>
                   </div>
 
                   <h4 className={`text-xs font-bold line-clamp-1 group-hover:text-blue-500 transition-colors ${
@@ -1787,6 +1927,12 @@ Output only the email body text.`;
                       <strong className="text-white">{selectedEmail.meetingDetails?.title || selectedEmail.subject}</strong>
                     </div>
                     <div>
+                      <span className="text-slate-400">Meeting ID:</span>{' '}
+                      <strong className="text-purple-300 font-mono bg-purple-950/80 px-2 py-0.5 rounded border border-purple-500/30 inline-block">
+                        {selectedEmail.meetingDetails?.meetingId || `MTG-${selectedEmail.id.substring(0, 8).toUpperCase()}`}
+                      </strong>
+                    </div>
+                    <div>
                       <span className="text-slate-400">Date & Time:</span>{' '}
                       <strong className="text-amber-300">{selectedEmail.meetingDetails?.date || 'Tomorrow'} at {selectedEmail.meetingDetails?.time || '3:00 PM EST'}</strong>
                     </div>
@@ -1797,6 +1943,10 @@ Output only the email body text.`;
                     <div>
                       <span className="text-slate-400">Target Calendar:</span>{' '}
                       <span className="text-indigo-300 font-mono text-[11px]">ankit820772@gmail.com</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">Location / Video:</span>{' '}
+                      <span className="text-emerald-300 font-medium">Google Meet</span>
                     </div>
                   </div>
 

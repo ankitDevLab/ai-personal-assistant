@@ -189,6 +189,8 @@ export function saveUserPhoneNumber(num: string): string {
 const INITIAL_MEETINGS: CalendarEvent[] = [
   {
     id: 'evt_boss_meeting',
+    meetingId: 'MTG-Q3-BOSS-892',
+    meetUrl: 'https://meet.google.com/q3-boss-okrs',
     title: 'Q3 Performance Review & Team OKRs',
     date: 'Aug 7, 2026 (Friday)',
     time: '3:00 PM EST',
@@ -206,6 +208,8 @@ const INITIAL_MEETINGS: CalendarEvent[] = [
   },
   {
     id: 'evt_ashish_meeting',
+    meetingId: 'MTG-ARCH-ASHISH-310',
+    meetUrl: 'https://meet.google.com/arch-ai-sync',
     title: 'Architecture & AI Pipeline Sync',
     date: 'Aug 3, 2026 (Monday)',
     time: '2:00 PM EST',
@@ -223,6 +227,8 @@ const INITIAL_MEETINGS: CalendarEvent[] = [
   },
   {
     id: 'evt_dp_meeting',
+    meetingId: 'MTG-UI-DEEPA-505',
+    meetUrl: 'https://meet.google.com/ui-design-token',
     title: 'Design System & UI Redesign',
     date: 'Aug 5, 2026 (Wednesday)',
     time: '11:00 AM EST',
@@ -240,6 +246,8 @@ const INITIAL_MEETINGS: CalendarEvent[] = [
   },
   {
     id: 'evt_nushka_meeting',
+    meetingId: 'MTG-PITCH-NUSHKA-404',
+    meetUrl: 'https://meet.google.com/pitch-demo-run',
     title: 'AI Product Demo & Startup Pitch',
     date: 'Aug 3, 2026',
     time: '4:00 PM EST',

@@ -394,6 +394,10 @@ export const CalendarWorkspace: React.FC<CalendarWorkspaceProps> = ({
                         <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                           <span>{evt.title}</span>
                         </h4>
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-purple-500/10 text-purple-600 dark:text-purple-300 border border-purple-500/30 flex items-center gap-1">
+                          <Video className="w-3 h-3 text-purple-400" />
+                          <span>Meeting ID: {evt.meetingId || `MTG-${evt.id.substring(0, 8).toUpperCase()}`}</span>
+                        </span>
                         {evt.sourceEmailId && (
                           <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
                             <Sparkles className="w-3 h-3 text-indigo-500" />

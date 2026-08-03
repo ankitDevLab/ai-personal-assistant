@@ -9,6 +9,8 @@ export interface ChatMessage {
 
 export interface CalendarEvent {
   id: string;
+  meetingId?: string;
+  meetUrl?: string;
   title: string;
   date: string;
   time: string;
@@ -42,6 +44,7 @@ export interface EmailMessage {
   requiresApproval?: boolean;
   isToday?: boolean;
   period?: 'today' | 'yesterday' | 'past';
+  category?: 'work' | 'personal';
   draft?: string;
   draftYes?: string;
   draftNo?: string;
@@ -51,10 +54,13 @@ export interface EmailMessage {
   draftStatus?: 'ready' | 'sent' | 'pending';
   isMeetingRequest?: boolean;
   meetingDetails?: {
+    id?: string;
+    meetingId?: string;
     title: string;
     date: string;
     time: string;
     attendees?: string[];
+    meetUrl?: string;
   };
 }
 
@@ -64,6 +70,12 @@ export interface TaskItem {
   completed: boolean;
   category: 'work' | 'email' | 'personal' | 'urgent';
   createdAt: string;
+  sourceEmailSubject?: string;
+  sourceEmailFrom?: string;
+  sourceEmailSnippet?: string;
+  sourceEmailId?: string;
+  meetingId?: string;
+  meetUrl?: string;
 }
 
 export interface ManagedUser {

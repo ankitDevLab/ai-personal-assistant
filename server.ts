@@ -1,15 +1,11 @@
 import express from "express";
 import path from "path";
-import { fileURLToPath } from "url";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import { SAMPLE_EMAILS } from "./src/data/sampleEmails";
 
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 function processChatAssistantQuery(messageText: string, inputEmails: any[]) {
   const emails = (inputEmails && Array.isArray(inputEmails) && inputEmails.length > 0) ? inputEmails : SAMPLE_EMAILS;
@@ -171,7 +167,8 @@ function processChatAssistantQuery(messageText: string, inputEmails: any[]) {
   const isKripteQuery = lower.includes("kripte") || lower.includes("criptic") || lower.includes("cryptic") || lower.includes("cryptikjuts");
   const isInternshipQuery = lower.includes("internship") || lower.includes("internships");
   const isFakeQuery = lower.includes("fake") || lower.includes("phishing") || lower.includes("spam") || lower.includes("fraud");
-  const isCountQuery = lower.includes("how many") || lower.includes("count") || lower.includes("total") || lower.includes("number of");
+  const isCountQuery = (lower.includes("how many") || lower.includes("count") || lower.includes("total") || lower.includes("number of")) &&
+    (lower.includes("email") || lower.includes("mail") || lower.includes("inbox") || lower.includes("message"));
 
   if (isCountQuery || isAshishQuery || isAnoopQuery || isAnujQuery || isKripteQuery || isInternshipQuery || isFakeQuery) {
     let responseText = `Here is the full AI inbox analysis across all **${emails.length} emails** in your inbox:\n\n`;
@@ -237,6 +234,58 @@ function processChatAssistantQuery(messageText: string, inputEmails: any[]) {
   return null;
 }
 
+function handleGeneralKnowledge(prompt: string): string | null {
+  const lower = prompt.toLowerCase().trim();
+  
+  // Prime Minister of India
+  if (
+    lower.includes("prime minister of india") ||
+    lower.includes("pm of india") ||
+    lower.includes("india's prime minister") ||
+    lower.includes("india ke prime minister") ||
+    lower.includes("भारत के प्रधानमंत्री") ||
+    lower.includes("भारत के पीएम") ||
+    lower.includes("prime minister kaun") ||
+    lower.includes("pm kaun")
+  ) {
+    if (lower.match(/[\u0900-\u097F]/) || lower.includes("kaun") || lower.includes("kon") || lower.includes("ke")) {
+      return "श्री **नरेंद्र मोदी** (Narendra Modi) भारत के वर्तमान प्रधानमंत्री हैं। उन्होंने मई 2014 से भारत के प्रधानमंत्री के रूप में पदभार संभाला है।";
+    }
+    return "The current Prime Minister of India is **Narendra Modi**. He has been serving as the Prime Minister of India since May 2014.";
+  }
+
+  // Lucknow location
+  if (
+    lower.includes("where is lucknow") ||
+    lower.includes("lucknow is in") ||
+    lower.includes("lucknow kaha") ||
+    lower.includes("lucknow kahan") ||
+    lower.includes("लखनऊ कहां") ||
+    lower.includes("लखनऊ कहाँ") ||
+    lower.includes("lucknow kis rajya")
+  ) {
+    if (lower.match(/[\u0900-\u097F]/) || lower.includes("kaha") || lower.includes("kahan") || lower.includes("kis")) {
+      return "लखनऊ भारत के **उत्तर प्रदेश** (Uttar Pradesh) राज्य की राजधानी है। यह गोमती नदी के तट पर स्थित एक प्रसिद्ध और ऐतिहासिक शहर है।";
+    }
+    return "**Lucknow** is the capital city of the state of **Uttar Pradesh, India**. It is situated along the banks of the Gomti River and is renowned for its rich culture, history, and heritage.";
+  }
+
+  // Capital of India
+  if (
+    lower.includes("capital of india") ||
+    lower.includes("india's capital") ||
+    lower.includes("bharat ki rajdhani") ||
+    lower.includes("भारत की राजधानी")
+  ) {
+    if (lower.match(/[\u0900-\u097F]/) || lower.includes("rajdhani")) {
+      return "भारत की राजधानी **नई दिल्ली** (New Delhi) है।";
+    }
+    return "The capital of India is **New Delhi**.";
+  }
+
+  return null;
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
@@ -261,7 +310,7 @@ async function startServer() {
 
   // Helper function to call Gemini API with model fallback and rate-limit safety
   const generateWithFallback = async (ai: any, params: { contents: any; systemInstruction?: string; responseMimeType?: string; temperature?: number }) => {
-    const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+    const models = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"];
     let lastError: any = null;
 
     for (const model of models) {
@@ -279,8 +328,19 @@ async function startServer() {
       } catch (err: any) {
         lastError = err;
         const msg = err?.message || "";
-        if (err?.status === 429 || msg.includes("429") || msg.includes("quota") || msg.includes("RESOURCE_EXHAUSTED")) {
-          console.warn(`[Gemini API 429 Quota Exceeded] Model ${model} rate-limited. Falling back...`);
+        const status = err?.status || err?.statusCode;
+        if (
+          status === 429 ||
+          status === 404 ||
+          status === 400 ||
+          msg.includes("429") ||
+          msg.includes("404") ||
+          msg.includes("quota") ||
+          msg.includes("RESOURCE_EXHAUSTED") ||
+          msg.includes("no longer available") ||
+          msg.includes("NOT_FOUND")
+        ) {
+          console.warn(`[Gemini API Fallback] Model ${model} unavailable or rate-limited (${msg}). Falling back...`);
           continue;
         }
         throw err;
@@ -306,7 +366,12 @@ async function startServer() {
         return res.status(400).json({ error: "Message prompt is required." });
       }
 
-      // Check for exact assistant queries (email counts, health questions, etc.)
+      // Check for general knowledge fast-paths or email assistant query shortcuts
+      const gkAnswer = handleGeneralKnowledge(message);
+      if (gkAnswer) {
+        return res.json({ text: gkAnswer });
+      }
+
       const smartAnswer = processChatAssistantQuery(message, contextData?.emails);
       if (smartAnswer) {
         return res.json({ text: smartAnswer });
@@ -314,9 +379,21 @@ async function startServer() {
 
       const ai = getGenAI();
 
-      let systemInstruction = `You are "Shadow AI", an intelligent, highly capable personal assistant.
-Your goal is to assist the user with daily tasks, productivity, email management, quick summaries, schedule planning, and answering questions clearly.
-Keep responses well-structured using markdown when helpful. Be polite, proactive, and concise.`;
+      let systemInstruction = `You are "Shadow AI", an intelligent, highly capable executive assistant and knowledge AI chatbot.
+You excel at meeting scheduling, productivity management, AND answering general knowledge, geography, history, science, politics, and open questions professionally, accurately, and politely.
+
+Key Guidelines:
+1. General Knowledge & Facts:
+   - When asked general knowledge questions (e.g. "Who is the Prime Minister of India?", "Where is Lucknow?", "What is the capital of Uttar Pradesh?"), give direct, accurate, professional, and clear answers.
+   - Example: "Who is the Prime Minister of India?" -> Narendra Modi is the Prime Minister of India.
+   - Example: "Where is Lucknow?" -> Lucknow is the capital city of Uttar Pradesh, India.
+2. Multilingual Support (Hindi, Hinglish, & English):
+   - Automatically respond in the SAME language or script that the user wrote in.
+   - If the user asks in Hindi / Devanagari or Hinglish (e.g., "भारत का प्रधानमंत्री कौन है?", "Lucknow kahan hai?"), respond politely and fluently in Hindi (in Devanagari script or clear Hindi text).
+   - If the user asks in English, reply in clear English.
+3. Meeting Scheduling & Calendar Management:
+   - When asked about scheduling meetings, finding time slots, checking inbox emails for meetings, or extracting meeting IDs (e.g., MTG-Q3-BOSS-892), assist proactively.
+4. Formatting: Keep responses polite, well-structured, and formatted with Markdown headers and bullet points where helpful.`;
 
       if (contextData?.emails && Array.isArray(contextData.emails) && contextData.emails.length > 0) {
         systemInstruction += `\n\nCurrent fetched emails context:\n` +
@@ -346,8 +423,14 @@ Keep responses well-structured using markdown when helpful. Be polite, proactive
     } catch (err: any) {
       console.warn("Notice: /api/chat using smart fallback:", err?.message || err);
       // Fallback for quota limits or API errors
-      const lower = (req.body.message || "").toLowerCase();
+      const messageStr = req.body.message || "";
+      const lower = messageStr.toLowerCase();
       const emails = (req.body.contextData?.emails && req.body.contextData.emails.length > 0) ? req.body.contextData.emails : SAMPLE_EMAILS;
+
+      const gkFallback = handleGeneralKnowledge(messageStr);
+      if (gkFallback) {
+        return res.json({ text: gkFallback });
+      }
 
       const smartFallback = processChatAssistantQuery(req.body.message, emails);
       if (smartFallback) {
@@ -1035,64 +1118,96 @@ Output only the drafted reply body text.`;
         });
       }
 
-      const ai = getGenAI();
+      let extractedTasks: any[] = [];
 
-      const emailContext = emails.slice(0, 10).map((e: any, idx: number) => (
-        `Email #${idx + 1}:
+      try {
+        const ai = getGenAI();
+
+        const emailContext = emails.slice(0, 10).map((e: any, idx: number) => (
+          `Email #${idx + 1}:
 From: ${e.from}
 Subject: ${e.subject}
 Date: ${e.date}
 Snippet: ${e.snippet}
+${e.meetingDetails?.meetingId ? `Meeting ID: ${e.meetingDetails.meetingId}` : ""}
 ${e.body ? `Body: ${e.body.substring(0, 300)}` : ""}`
-      )).join("\n---\n");
+        )).join("\n---\n");
 
-      const prompt = `You are an AI Productivity Assistant.
-Analyze the following emails and extract 3 to 5 clear, actionable to-do tasks.
+        const prompt = `You are an AI Productivity Assistant.
+Analyze the following emails and extract actionable to-do tasks and meeting items.
 
 Emails:
 ${emailContext}
 
 Output MUST be a valid JSON array of objects with the following keys for each task:
-- "title": (string) clear concise action item title (e.g., "Review Q3 report draft from Sarah")
+- "title": (string) clear concise action item title (e.g., "Review Q3 report draft from Sarah" or "Schedule & attend: Q3 Performance Review")
 - "category": (string) one of: "work", "email", "urgent", "personal"
 - "priority": (string) "high" | "medium" | "low"
+- "sourceEmailSubject": (string) exact subject of the email from which this task was extracted
+- "sourceEmailFrom": (string) sender name and email from which this task was extracted
+- "sourceEmailSnippet": (string) short snippet from that email
+- "meetingId": (string or optional) meeting ID if this is a meeting request or contains a Meeting ID (e.g., "MTG-Q3-BOSS-892")
 
-Respond ONLY with valid JSON array syntax, e.g.:
-[
-  {"title": "Reply to project status email", "category": "email", "priority": "high"},
-  {"title": "Review billing statement", "category": "urgent", "priority": "medium"}
-]`;
+Respond ONLY with valid JSON array syntax.`;
 
-      const response = await ai.models.generateContent({
-        model: "gemini-3.6-flash",
-        contents: prompt,
-      });
+        const response = await generateWithFallback(ai, {
+          contents: prompt,
+        });
 
-      const responseText = response.text || "";
-      let tasks = [];
+        const responseText = response.text || "";
 
-      try {
-        const jsonMatch = responseText.match(/\[\s*\{.*\}\s*\]/s);
-        if (jsonMatch) {
-          tasks = JSON.parse(jsonMatch[0]);
-        } else {
-          tasks = JSON.parse(responseText);
+        try {
+          const jsonMatch = responseText.match(/\[\s*\{.*\}\s*\]/s);
+          if (jsonMatch) {
+            extractedTasks = JSON.parse(jsonMatch[0]);
+          } else {
+            extractedTasks = JSON.parse(responseText);
+          }
+        } catch {
+          const lines = responseText
+            .split("\n")
+            .map((l) => l.replace(/^[-*•0-9.]+\s*/, "").replace(/["{}[\]]/g, "").trim())
+            .filter((l) => l.length > 5 && l.length < 120);
+
+          extractedTasks = lines.map((line) => ({
+            title: line,
+            category: "email",
+            priority: "medium",
+          }));
         }
-      } catch {
-        // Fallback line parsing if JSON regex didn't parse perfectly
-        const lines = responseText
-          .split("\n")
-          .map((l) => l.replace(/^[-*•0-9.]+\s*/, "").replace(/["{}[\]]/g, "").trim())
-          .filter((l) => l.length > 5 && l.length < 120);
-
-        tasks = lines.map((line) => ({
-          title: line,
-          category: "email",
-          priority: "medium",
-        }));
+      } catch (aiErr) {
+        console.warn("[Extract Tasks AI Fallback] Using local intelligent email task parser:", aiErr);
       }
 
-      res.json({ tasks });
+      // If AI did not return tasks or failed, run local intelligent heuristic parser
+      if (!extractedTasks || extractedTasks.length === 0) {
+        extractedTasks = emails.slice(0, 10).map((e: any) => {
+          const subj = e.subject || "Email Task";
+          const snippet = e.snippet || "";
+          const isMtg = e.isMeetingRequest || e.meetingDetails || subj.toLowerCase().includes("meeting") || subj.toLowerCase().includes("schedule");
+          const mtgId = e.meetingDetails?.meetingId || (isMtg ? `MTG-${e.id.substring(0, 8).toUpperCase()}` : undefined);
+
+          let taskTitle = subj.replace(/^Fwd:\s*|^Re:\s*|^📅\s*/gi, "").trim();
+          if (isMtg) {
+            taskTitle = `Meeting Action: ${taskTitle}`;
+          } else {
+            taskTitle = `Follow up on: ${taskTitle}`;
+          }
+
+          return {
+            title: taskTitle,
+            category: isMtg ? "work" : subj.toLowerCase().includes("urgent") || subj.toLowerCase().includes("action required") ? "urgent" : "email",
+            priority: subj.toLowerCase().includes("urgent") ? "high" : "medium",
+            sourceEmailSubject: e.subject,
+            sourceEmailFrom: e.from,
+            sourceEmailSnippet: snippet,
+            meetingId: mtgId,
+            meetUrl: e.meetingDetails?.meetUrl,
+          };
+        });
+      }
+
+      res.json({ tasks: extractedTasks });
     } catch (err: any) {
       console.error("Error in /api/gmail/extract-tasks:", err);
       res.status(500).json({ error: err.message || "Failed to extract tasks from emails." });
@@ -1107,7 +1222,7 @@ Respond ONLY with valid JSON array syntax, e.g.:
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(__dirname, "dist");
+    const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
